@@ -5,6 +5,9 @@ services:
     build: .
     container_name: morningbrief
     env_file: .env
+    environment:
+      OLLAMA_URL: http://ollama:11434
+      CHROMA_URL: http://chroma:8000
     networks:
       - briefing-net
     depends_on:

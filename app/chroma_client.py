@@ -13,7 +13,11 @@ def embed_text(text: str) -> list[float]:
     )
     response.raise_for_status()
     data = response.json()
-    return data['embedding']
+    if 'embedding' in data:
+        return data['embedding']
+    if data.get('embeddings'):
+        return data['embeddings'][0]
+    raise RuntimeError(f'Ollama returned no embedding: {data}')
 
 
 def upsert_document(doc_id: str, document: str, embedding: list[float]) -> dict:

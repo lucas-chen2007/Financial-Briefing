@@ -1,10 +1,20 @@
 from __future__ import annotations
 
+import time
 from datetime import datetime, timezone
 
 import requests
 
 from .config import settings
+
+REQUIRED_HEADINGS = (
+    'Key Drivers',
+    '1. Macro-economics',
+    '2. Sectors & Companies',
+    '3. Op-ed',
+    '4. Market Outlook',
+    'XEQT',
+)
 
 
 def build_today_context(data: dict) -> tuple[str, float]:
@@ -334,24 +344,69 @@ FINAL CHECK BEFORE RETURNING:
 - If the report is over 1500 words, condense repetition first and keep the strongest analysis.'''
 
 
+def validate_briefing(text: str) -> list[str]:
+    errors: list[str] = []
+
+    for heading in REQUIRED_HEADINGS:
+        if heading not in text:
+            errors.append(f'missing heading: {heading}')
+
+    word_count = len(text.split())
+    if word_count < 1200:
+        errors.append(f'word count is too low: {word_count}')
+    elif word_count > 1500:
+        errors.append(f'word count is too high: {word_count}')
+
+    return errors
+
+
+def _post_generate(prompt: str) -> str:
+    for attempt in range(3):
+        try:
+            response = requests.post(
+                f'{settings.ollama_url}/api/generate',
+                json={
+                    'model': settings.ollama_generate_model,
+                    'prompt': prompt,
+                    'stream': False,
+                    'options': {
+                        'temperature': 0.2,
+                        'top_p': 0.9,
+                        'repeat_penalty': 1.12,
+                        'num_ctx': 16384,
+                        'num_predict': 2600,
+                    },
+                },
+                timeout=1800,
+            )
+            response.raise_for_status()
+            data = response.json()
+            return data['response']
+        except requests.RequestException:
+            if attempt == 2:
+                raise
+            time.sleep(10 * (attempt + 1))
+
+    raise RuntimeError('Failed to generate briefing')
+
+
 def generate_briefing(today_context: str, chroma_context: str, xeqt: float) -> str:
     prompt = build_prompt(today_context=today_context, chroma_context=chroma_context, xeqt=xeqt)
-    response = requests.post(
-        f'{settings.ollama_url}/api/generate',
-        json={
-            'model': settings.ollama_generate_model,
-            'prompt': prompt,
-            'stream': False,
-            'options': {
-                'temperature': 0.2,
-                'top_p': 0.9,
-                'repeat_penalty': 1.12,
-                'num_ctx': 16384,
-                'num_predict': 2600,
-            },
-        },
-        timeout=1800,
+    briefing = _post_generate(prompt)
+    errors = validate_briefing(briefing)
+    if not errors:
+        return briefing
+
+    correction_prompt = (
+        f'{prompt}\n\n'
+        'Your previous response failed validation:\n'
+        + '\n'.join(f'- {error}' for error in errors)
+        + '\n\nRewrite the report so it satisfies every required section, heading, and word-count rule.'
     )
-    response.raise_for_status()
-    data = response.json()
-    return data['response']
+
+    briefing = _post_generate(correction_prompt)
+    errors = validate_briefing(briefing)
+    if errors:
+        raise RuntimeError(f'Generated briefing failed validation: {errors}')
+
+    return briefing
