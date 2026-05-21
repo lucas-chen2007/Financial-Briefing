@@ -1,0 +1,39 @@
+# Docker Compose for Morning Brief and dependencies 
+
+services:
+  morningbrief:
+    build: .
+    container_name: morningbrief
+    env_file: .env
+    networks:
+      - briefing-net
+    depends_on:
+      - chroma
+      - ollama
+
+  chroma:
+    image: ghcr.io/chroma-core/chroma
+    container_name: chroma
+    ports:
+      - "8000:8000"
+    volumes:
+      - chroma_data:/data
+    networks:
+      - briefing-net
+
+  ollama:
+    image: ollama/ollama
+    container_name: ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    networks:
+      - briefing-net
+
+networks:
+  briefing-net:
+
+volumes:
+  chroma_data:
+  ollama_data:
