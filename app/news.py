@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from typing import Any
 
@@ -18,15 +19,29 @@ FEEDS = [
 ]
 
 
-def _safe_datetime(entry: dict[str, Any]):
-    for key in ('published', 'pubDate', 'updated'):
+def _safe_datetime(entry: dict[str, Any]) -> datetime | None:
+    for key in ('published', 'pubDate', 'updated', 'timestamp'):
         value = entry.get(key)
         if value:
             try:
-                return parsedate_to_datetime(value)
+                parsed = parsedate_to_datetime(str(value))
             except Exception:
-                pass
+                try:
+                    parsed = datetime.fromisoformat(str(value).replace('Z', '+00:00'))
+                except ValueError:
+                    continue
+
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            return parsed.astimezone(timezone.utc)
     return None
+
+
+def _is_recent(entry: dict[str, Any], *, days: int = 3) -> bool:
+    published_at = _safe_datetime(entry)
+    if published_at is None:
+        return False
+    return published_at >= datetime.now(timezone.utc) - timedelta(days=days)
 
 
 def _entry_text(entry: dict[str, Any]) -> str:
@@ -79,7 +94,7 @@ def fetch_news_rows() -> list[dict[str, str]]:
 
 
 def build_combined_news_text(rows: list[dict[str, str]]) -> tuple[list[dict[str, str]], str]:
-    filtered = [row for row in rows if _is_relevant(row)]
+    filtered = [row for row in rows if _is_relevant(row) and _is_recent(row)]
 
     seen: set[str] = set()
     deduped: list[dict[str, str]] = []
