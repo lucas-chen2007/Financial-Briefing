@@ -8,19 +8,17 @@ Local Python replacement for the three n8n workflows:
 ## Run locally
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-python -m app.main all
+uv sync
+uv run python -m app.main all
 ```
 
 ## Commands
 
 ```bash
-python -m app.main scrape
-python -m app.main feature
-python -m app.main briefing
-python -m app.main all
+uv run python -m app.main scrape
+uv run python -m app.main feature
+uv run python -m app.main briefing
+uv run python -m app.main all
 ```
 
 ## Notes
